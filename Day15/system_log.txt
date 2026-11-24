@@ -1,0 +1,5 @@
+INFO: Login
+ERROR: File missing
+INFO: Dashboard opened
+ERROR: Connection failed
+ERROR: File missing

@@ -1,0 +1,2 @@
+{'Akash': 75, 'Ravi': 45, 'Priya': 85, 'John': 60, 'Sneha': 40}
+Average Marks: 74
