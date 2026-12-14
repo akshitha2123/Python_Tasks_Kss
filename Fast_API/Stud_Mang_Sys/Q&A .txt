@@ -1,0 +1,78 @@
+1. What is CRUD in FastAPI?
+CRUD stands for Create, Read, Update, Delete, the four basic operations performed on data. In
+FastAPI they map to HTTP methods:
+• Create fi POST /students
+• Read fi GET /students and GET /students/{id}
+• Update fi PUT /students/{id}
+• Delete fi DELETE /students/{id}
+
+2. Why do we use the POST method for inserting data?
+POST is meant for creating a new resource on the server. It carries the data in the request body
+(not the URL), so it suits larger or sensitive data. POST is not idempotent: sending the same request
+twice can create two records, which is the correct behaviour for "create", unlike PUT, which is
+idempotent.
+
+3. Difference between PUT and PATCH
+• PUT replaces the entire resource. The client must send all fields (name, age, course, marks);
+missing fields are overwritten or rejected.
+• PATCH updates only the fields sent. For example, sending {"marks": 90} changes just the
+marks.
+PUT is idempotent by definition; PATCH usually is too, but this is not guaranteed.
+
+4. What is a path parameter?
+A path parameter is a variable part of the URL that identifies a specific resource. In /students/{id}, {id}
+is the path parameter.
+@app.get("/students/{id}")
+def get_student(id: int):
+    ...
+FastAPI reads it from the URL and validates its type automatically (a non-integer value returns a 422
+error).
+
+5. What is the request body in FastAPI?
+The request body is the data a client sends to the API, usually as JSON, in POST, PUT and PATCH
+requests. FastAPI reads it when a function parameter is declared as a Pydantic model:
+@app.post("/students")
+def add_student(student: Student):
+    ...
+6. Why do we use Pydantic models?
+• Automatic data validation (e.g. age must be an int, marks a number)
+• Automatic type conversion where possible
+• Clear error messages (422 Unprocessable Entity) for invalid input
+• Defines the structure / schema of the data
+• Feeds the auto-generated documentation
+• Cleaner code with less manual checking
+
+7. What status code is returned for successful deletion?
+204 No Content is the standard: the deletion succeeded and there is no response body. Many
+beginner assignments return 200 OK with a message such as {"message": "Student deleted"}; that
+also works, but 204 is the more correct REST convention. Set it with status_code=204 in the route
+decorator.
+
+8. How can we check whether a student exists before updating?
+Loop through the list and look for a matching id. If none is found, raise a 404:
+from fastapi import HTTPException
+@app.put("/students/{id}")
+def update_student(id: int, updated: Student):
+    for index, s in enumerate(students):
+        if s.id == id:
+            students[index] = updated
+            return updated
+    raise HTTPException(status_code=404,
+                        detail="Student not found")
+
+9. What happens if duplicate IDs are inserted?
+By default, nothing prevents it. A plain list accepts both records, which causes ambiguity: GET
+/students/{id} returns only the first match, and update/delete affect only the first one. To prevent it,
+check before inserting and reject duplicates:
+for s in students:
+    if s.id == student.id:
+        raise HTTPException(status_code=400,
+                            detail="Student ID already exists")
+(409 Conflict is also a valid choice.)
+
+10. How does FastAPI automatically generate Swagger UI?
+FastAPI is built on the OpenAPI standard. When the app starts, it inspects your routes, path and
+query parameters, Pydantic models, response models and status codes, and builds an OpenAPI
+JSON schema from them (available at /openapi.json).
+Swagger UI, a bundled interactive page, reads that schema and renders it at /docs (with ReDoc at
+/redoc). You can test every endpoint from the browser without writing extra documentation.
