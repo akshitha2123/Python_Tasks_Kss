@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+pydantic
+typing
+sqlalchemy
+# decimal
+# date time
+pymysql
