@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Management System (MySQL)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <div class="app-background"></div>
+    <div class="glass-container">
+        <header>
+            <h1>Students</h1>
+            <p>Powered by FastAPI & MySQL.</p>
+        </header>
+
+        <main>
+            <form class="input-panel" onsubmit="addStudent(event)">
+                <div class="input-wrapper"><input type="number" id="id" placeholder="Student ID" aria-label="Student ID"></div>
+                <div class="input-wrapper"><input type="text" id="name" placeholder="Name" aria-label="Name"></div>
+                <div class="input-wrapper"><input type="number" id="age" placeholder="Age" aria-label="Age"></div>
+                <div class="input-wrapper"><input type="number" id="marks" placeholder="Marks" aria-label="Marks"></div>
+                <div class="input-wrapper"><input type="text" id="course" placeholder="Course" aria-label="Course"></div>
+                <button class="add-btn">Add student</button>
+            </form>
+
+            <div class="filter-panel">
+                <button class="filter-btn active" data-filter="all" onclick="setFilter('all')">All</button>
+                <button class="filter-btn" data-filter="pass" onclick="setFilter('pass')">Pass</button>
+                <button class="filter-btn" data-filter="fail" onclick="setFilter('fail')">Fail</button>
+            </div>
+
+            <div class="tasks-wrapper">
+                <ul id="studentList"></ul>
+                <div id="emptyState" class="empty-state" style="display: none;">
+                    <i class="ph-duotone ph-student"></i>
+                    <p>No students to show</p>
+                </div>
+            </div>
+        </main>
+        <div id="statusMessage"></div>
+    </div>
+
+    <!-- Edit Modal Dialog -->
+    <div id="editModal" class="modal-overlay">
+        <form class="modal-content" onsubmit="saveEdit(event)">
+            <h2>Edit student</h2>
+            <input type="text" id="edit_name" placeholder="Name" aria-label="Name">
+            <input type="number" id="edit_age" placeholder="Age" aria-label="Age">
+            <input type="number" id="edit_marks" placeholder="Marks" aria-label="Marks">
+            <input type="text" id="edit_course" placeholder="Course" aria-label="Course">
+            <div class="modal-actions">
+                <button type="button" class="cancel-btn" onclick="closeEditModal()">Cancel</button>
+                <button class="save-btn">Save changes</button>
+            </div>
+        </form>
+    </div>
+
+    <script>
+        // Connecting to the FastAPI Uvicorn Server running on port 8000
+        const apiUrl = 'http://localhost:8000/students';
+        const PASS_MARK = 35;
+        let allStudents = [];
+        let currentFilter = 'all';
+        let editingId = null;
+
+        const $ = id => document.getElementById(id);
+        const readForm = p => ({
+            name: $(p + 'name').value.trim(),
+            age: Number($(p + 'age').value),
+            course: $(p + 'course').value.trim(),
+            marks: Number($(p + 'marks').value)
+        });
+        document.querySelectorAll('form input').forEach(i => i.required = true);
+
+        // One helper for every request; shows the server's error message
+        async function request(url, method = 'GET', body) {
+            try {
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: body && JSON.stringify(body)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    $('statusMessage').textContent = typeof data.detail === 'string' ? data.detail : 'Check the values entered.';
+                    return null;
+                }
+                $('statusMessage').textContent = '';
+                return data;
+            } catch (error) {
+                console.error(error);
+                $('statusMessage').textContent = 'Cannot connect to FastAPI server on port 8000.';
+                return null;
+            }
+        }
+
+        async function fetchStudents() {
+            const res = await request(apiUrl);
+            if (!res) return;
+            allStudents = res.data;
+            renderStudents();
+        }
+
+        function iconButton(cls, icon, label, action) {
+            const btn = document.createElement('button');
+            btn.className = 'icon-btn ' + cls;
+            btn.title = label;
+            btn.innerHTML = `<i class="ph ${icon}"></i>`;
+            btn.onclick = action;
+            return btn;
+        }
+
+        function renderStudents() {
+            const list = $('studentList');
+            list.innerHTML = '';
+            const shown = allStudents.filter(s =>
+                currentFilter === 'all' || (s.marks >= PASS_MARK) === (currentFilter === 'pass'));
+            $('emptyState').style.display = shown.length ? 'none' : 'flex';
+
+            shown.forEach(s => {
+                const li = document.createElement('li');
+                li.className = 'task-item';
+
+                const text = document.createElement('span');
+                text.className = 'task-text';
+                text.textContent = s.name;
+                const info = document.createElement('small');
+                info.textContent = `ID ${s.id}, age ${s.age}, ${s.course}, marks ${s.marks}`;
+                text.appendChild(info);
+
+                const actions = document.createElement('div');
+                actions.className = 'task-actions';
+                actions.append(
+                    iconButton('edit-btn', 'ph-pencil-simple', 'Edit', () => openEditModal(s)),
+                    iconButton('delete-btn', 'ph-trash', 'Delete', () => deleteStudent(s.id)));
+
+                li.append(text, actions);
+                list.appendChild(li);
+            });
+        }
+
+        async function addStudent(event) {
+            event.preventDefault();
+            const form = event.target;
+            const student = { id: Number($('id').value), ...readForm('') };
+            if (await request(apiUrl, 'POST', student)) {
+                form.reset();
+                fetchStudents();
+            }
+        }
+
+        async function deleteStudent(id) {
+            if (await request(`${apiUrl}/${id}`, 'DELETE')) fetchStudents();
+        }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn =>
+                btn.classList.toggle('active', btn.dataset.filter === filter));
+            renderStudents();
+        }
+
+        function openEditModal(s) {
+            editingId = s.id;
+            ['name', 'age', 'course', 'marks'].forEach(k => $('edit_' + k).value = s[k]);
+            $('editModal').classList.add('visible');
+        }
+
+        function closeEditModal() {
+            $('editModal').classList.remove('visible');
+        }
+
+        async function saveEdit(event) {
+            event.preventDefault();
+            const student = { id: editingId, ...readForm('edit_') };
+            if (await request(`${apiUrl}/${editingId}`, 'PUT', student)) fetchStudents();
+            closeEditModal();
+        }
+
+        // Init
+        fetchStudents();
+    </script>
+</body>
+
+</html>

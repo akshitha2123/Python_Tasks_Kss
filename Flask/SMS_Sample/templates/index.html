@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Management System</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <div class="app-background"></div>
+    <div class="glass-container">
+        <header>
+            <h1>Students</h1>
+            <p>Add, view, update and delete student records.</p>
+        </header>
+
+        <main>
+            <form id="studentForm" class="student-form">
+                <input type="number" id="id" placeholder="ID" aria-label="ID" required>
+                <input type="text" id="name" placeholder="Name" aria-label="Name" required>
+                <input type="number" id="age" placeholder="Age" aria-label="Age" required>
+                <input type="text" id="course" placeholder="Course" aria-label="Course" required>
+                <input type="number" id="marks" placeholder="Marks" aria-label="Marks" required>
+                <button type="submit" class="add-btn" id="saveBtn">Add student</button>
+                <button type="button" class="cancel-btn" id="cancelBtn" hidden>Cancel</button>
+            </form>
+            <div id="statusMessage" role="status"></div>
+            <ul id="studentList"></ul>
+            <div id="emptyState" class="empty-state" hidden>
+                <p>No students yet. Add one above.</p>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const apiUrl = 'http://localhost:5000/students';
+        const fields = ['id', 'name', 'age', 'course', 'marks'];
+        const $ = id => document.getElementById(id);
+        let editingId = null;
+
+        async function request(url, options) {
+            const response = await fetch(url, options);
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(typeof data.detail === 'string' ? data.detail : 'Check the values entered.');
+            }
+            return data;
+        }
+
+        async function run(action) {
+            $('statusMessage').textContent = '';
+            try {
+                await action();
+                await loadStudents();
+            } catch (error) {
+                $('statusMessage').textContent =
+                    error instanceof TypeError ? 'Server connection failed.' : error.message;
+            }
+        }
+
+        function iconButton(icon, type, label, onClick) {
+            const button = document.createElement('button');
+            button.className = 'icon-btn ' + type;
+            button.setAttribute('aria-label', label);
+            button.innerHTML = `<i class="ph ${icon}"></i>`;
+            button.onclick = onClick;
+            return button;
+        }
+
+        async function loadStudents() {
+            const students = await request(apiUrl);
+            $('studentList').innerHTML = '';
+            $('emptyState').hidden = students.length > 0;
+            $('emptyState').style.display = students.length ? 'none' : 'flex';
+
+            students.forEach(s => {
+                const li = document.createElement('li');
+                li.className = 'task-item';
+
+                const text = document.createElement('span');
+                text.className = 'task-text';
+                text.textContent = `${s.id}. ${s.name}`;
+                const details = document.createElement('small');
+                details.textContent = `Age ${s.age}, ${s.course}, Marks ${s.marks}`;
+                text.appendChild(details);
+
+                li.append(
+                    text,
+                    iconButton('ph-pencil-simple', 'edit-btn', 'Edit', () => startEdit(s)),
+                    iconButton('ph-trash', 'delete-btn', 'Delete', () => run(async () => {
+                        await request(`${apiUrl}/${s.id}`, { method: 'DELETE' });
+                        if (editingId === s.id) resetForm();
+                    }))
+                );
+                $('studentList').appendChild(li);
+            });
+        }
+
+        function startEdit(student) {
+            editingId = student.id;
+            fields.forEach(f => $(f).value = student[f]);
+            $('id').disabled = true;
+            $('saveBtn').textContent = 'Save changes';
+            $('cancelBtn').hidden = false;
+            $('name').focus();
+        }
+
+        function resetForm() {
+            editingId = null;
+            $('studentForm').reset();
+            $('id').disabled = false;
+            $('saveBtn').textContent = 'Add student';
+            $('cancelBtn').hidden = true;
+        }
+
+        $('cancelBtn').onclick = resetForm;
+
+        $('studentForm').onsubmit = event => {
+            event.preventDefault();
+            const student = {};
+            fields.forEach(f => {
+                const value = $(f).value.trim();
+                student[f] = $(f).type === 'number' ? Number(value) : value;
+            });
+            run(async () => {
+                const url = editingId === null ? apiUrl : `${apiUrl}/${editingId}`;
+                await request(url, {
+                    method: editingId === null ? 'POST' : 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(student)
+                });
+                resetForm();
+            });
+        };
+
+        run(async () => {});
+    </script>
+</body>
+
+</html>

@@ -1,5 +1,0 @@
-fastapi 
-uvicorn
-pydantic
-# sqlite3
-typing
