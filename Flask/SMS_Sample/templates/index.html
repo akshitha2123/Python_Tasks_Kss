@@ -1,146 +1,214 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Student Management System</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Student Management System</title>
+<style>
+:root { color-scheme: light; --bg:#eef3f1; --card:#fff; --ink:#17302a; --line:#c5d5cf; --main:#146b55; --on:#fff; --bad:#a3262f; }
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --bg:#101c19; --card:#182824; --ink:#e4efeb; --line:#35504a; --main:#62c9a8; --on:#08211a; --bad:#ff9a9f; }
+}
+* { box-sizing: border-box; }
+body { margin:0; padding:24px 16px; background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,sans-serif; }
+main { max-width:860px; margin:auto; }
+h1 { font-family:Georgia,serif; margin:0 0 20px; padding-bottom:10px; border-bottom:4px double var(--main); }
+section { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:16px; margin-bottom:16px; }
+h2 { font-size:1.1rem; margin:0 0 12px; }
+.fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+label { font-size:.85rem; display:block; }
+input { width:100%; padding:8px; margin-top:4px; border:1px solid var(--line); border-radius:4px; background:var(--card); color:var(--ink); font:inherit; }
+input:read-only { opacity:.6; }
+button { padding:8px 16px; border:1px solid var(--main); border-radius:4px; background:var(--main); color:var(--on); font:inherit; cursor:pointer; }
+button.plain { background:transparent; color:var(--main); }
+button.danger { background:transparent; color:var(--bad); border-color:var(--bad); }
+.actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.search input { width:160px; margin:0; }
+#message { min-height:1.5em; margin:0 0 8px; font-weight:600; }
+#message.error { color:var(--bad); }
+.table { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; }
+th,td { text-align:left; padding:8px; border-bottom:1px solid var(--line); }
+td button { padding:4px 10px; margin-right:6px; }
+</style>
 </head>
-
 <body>
-    <div class="app-background"></div>
-    <div class="glass-container">
-        <header>
-            <h1>Students</h1>
-            <p>Add, view, update and delete student records.</p>
-        </header>
+<main>
+  <h1>Student Management System</h1>
+  <p id="message" role="status"></p>
 
-        <main>
-            <form id="studentForm" class="student-form">
-                <input type="number" id="id" placeholder="ID" aria-label="ID" required>
-                <input type="text" id="name" placeholder="Name" aria-label="Name" required>
-                <input type="number" id="age" placeholder="Age" aria-label="Age" required>
-                <input type="text" id="course" placeholder="Course" aria-label="Course" required>
-                <input type="number" id="marks" placeholder="Marks" aria-label="Marks" required>
-                <button type="submit" class="add-btn" id="saveBtn">Add student</button>
-                <button type="button" class="cancel-btn" id="cancelBtn" hidden>Cancel</button>
-            </form>
-            <div id="statusMessage" role="status"></div>
-            <ul id="studentList"></ul>
-            <div id="emptyState" class="empty-state" hidden>
-                <p>No students yet. Add one above.</p>
-            </div>
-        </main>
-    </div>
+  <section>
+    <h2 id="formTitle">Add student</h2>
+    <form id="studentForm">
+      <div class="fields">
+        <label>ID <input id="id" type="number" step="1" required></label>
+        <label>Name <input id="name" required></label>
+        <label>Age <input id="age" type="number" step="1" min="1" required></label>
+        <label>Course <input id="course" required></label>
+        <label>Marks <input id="marks" type="number" step="1" min="0" required></label>
+      </div>
+      <div class="actions">
+        <button id="saveButton" type="submit">Add student</button>
+        <button type="button" class="plain" id="clearButton">Clear</button>
+      </div>
+    </form>
+  </section>
 
-    <script>
-        const apiUrl = 'http://localhost:5000/students';
-        const fields = ['id', 'name', 'age', 'course', 'marks'];
-        const $ = id => document.getElementById(id);
-        let editingId = null;
+  <section>
+    <h2>Find student by ID</h2>
+    <form id="searchForm" class="actions search">
+      <input id="searchId" type="number" step="1" placeholder="Student ID" aria-label="Student ID" required>
+      <button type="submit">Search</button>
+      <button type="button" class="plain" id="showAllButton">Show all</button>
+    </form>
+  </section>
 
-        async function request(url, options) {
-            const response = await fetch(url, options);
-            const data = await response.json();
-            if (!response.ok) {
-                throw new Error(typeof data.detail === 'string' ? data.detail : 'Check the values entered.');
-            }
-            return data;
-        }
+  <section class="table">
+    <h2>Student records</h2>
+    <table>
+      <thead><tr><th>ID</th><th>Name</th><th>Age</th><th>Course</th><th>Marks</th><th>Actions</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
 
-        async function run(action) {
-            $('statusMessage').textContent = '';
-            try {
-                await action();
-                await loadStudents();
-            } catch (error) {
-                $('statusMessage').textContent =
-                    error instanceof TypeError ? 'Server connection failed.' : error.message;
-            }
-        }
+<script>
+const API = "http://127.0.0.1:8000";
+const FIELDS = ["id", "name", "age", "course", "marks"];
+const $ = (id) => document.getElementById(id);
+let editingId = null;
 
-        function iconButton(icon, type, label, onClick) {
-            const button = document.createElement('button');
-            button.className = 'icon-btn ' + type;
-            button.setAttribute('aria-label', label);
-            button.innerHTML = `<i class="ph ${icon}"></i>`;
-            button.onclick = onClick;
-            return button;
-        }
+function showMessage(text, isError = false) {
+  $("message").textContent = text;
+  $("message").className = isError ? "error" : "";
+}
 
-        async function loadStudents() {
-            const students = await request(apiUrl);
-            $('studentList').innerHTML = '';
-            $('emptyState').hidden = students.length > 0;
-            $('emptyState').style.display = students.length ? 'none' : 'flex';
+// Common function to call the FastAPI backend
+async function callApi(path, method = "GET", body) {
+  let response;
+  try {
+    response = await fetch(API + path, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined
+    });
+  } catch {
+    throw new Error("Cannot reach the API. Check that FastAPI is running on port 8000.");
+  }
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : "Please check the values entered.");
+  }
+  return data;
+}
 
-            students.forEach(s => {
-                const li = document.createElement('li');
-                li.className = 'task-item';
+function showStudents(list) {
+  const rows = $("rows");
+  rows.replaceChildren();
+  if (list.length === 0) {
+    const cell = rows.insertRow().insertCell();
+    cell.colSpan = 6;
+    cell.textContent = "No students yet. Add one using the form above.";
+    return;
+  }
+  for (const student of list) {
+    const row = rows.insertRow();
+    for (const field of FIELDS) row.insertCell().textContent = student[field];
+    const actions = row.insertCell();
+    actions.append(
+      makeButton("Edit", "plain", () => startEdit(student)),
+      makeButton("Delete", "danger", () => deleteStudent(student.id))
+    );
+  }
+}
 
-                const text = document.createElement('span');
-                text.className = 'task-text';
-                text.textContent = `${s.id}. ${s.name}`;
-                const details = document.createElement('small');
-                details.textContent = `Age ${s.age}, ${s.course}, Marks ${s.marks}`;
-                text.appendChild(details);
+function makeButton(text, style, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.className = style;
+  button.onclick = onClick;
+  return button;
+}
 
-                li.append(
-                    text,
-                    iconButton('ph-pencil-simple', 'edit-btn', 'Edit', () => startEdit(s)),
-                    iconButton('ph-trash', 'delete-btn', 'Delete', () => run(async () => {
-                        await request(`${apiUrl}/${s.id}`, { method: 'DELETE' });
-                        if (editingId === s.id) resetForm();
-                    }))
-                );
-                $('studentList').appendChild(li);
-            });
-        }
+async function loadStudents() {
+  try {
+    showStudents(await callApi("/students"));
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
 
-        function startEdit(student) {
-            editingId = student.id;
-            fields.forEach(f => $(f).value = student[f]);
-            $('id').disabled = true;
-            $('saveBtn').textContent = 'Save changes';
-            $('cancelBtn').hidden = false;
-            $('name').focus();
-        }
+function startEdit(student) {
+  editingId = student.id;
+  for (const field of FIELDS) $(field).value = student[field];
+  $("id").readOnly = true;
+  $("formTitle").textContent = "Update student";
+  $("saveButton").textContent = "Update student";
+  $("name").focus();
+}
 
-        function resetForm() {
-            editingId = null;
-            $('studentForm').reset();
-            $('id').disabled = false;
-            $('saveBtn').textContent = 'Add student';
-            $('cancelBtn').hidden = true;
-        }
+function resetForm() {
+  editingId = null;
+  $("studentForm").reset();
+  $("id").readOnly = false;
+  $("formTitle").textContent = "Add student";
+  $("saveButton").textContent = "Add student";
+}
 
-        $('cancelBtn').onclick = resetForm;
+async function deleteStudent(id) {
+  if (!confirm("Delete student " + id + "?")) return;
+  try {
+    const result = await callApi("/students/" + id, "DELETE");
+    if (editingId === id) resetForm();
+    showMessage(result.message);
+    await loadStudents();
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
 
-        $('studentForm').onsubmit = event => {
-            event.preventDefault();
-            const student = {};
-            fields.forEach(f => {
-                const value = $(f).value.trim();
-                student[f] = $(f).type === 'number' ? Number(value) : value;
-            });
-            run(async () => {
-                const url = editingId === null ? apiUrl : `${apiUrl}/${editingId}`;
-                await request(url, {
-                    method: editingId === null ? 'POST' : 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(student)
-                });
-                resetForm();
-            });
-        };
+$("studentForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const student = {
+    id: Number($("id").value),
+    name: $("name").value.trim(),
+    age: Number($("age").value),
+    course: $("course").value.trim(),
+    marks: Number($("marks").value)
+  };
+  try {
+    const result = editingId === null
+      ? await callApi("/students", "POST", student)
+      : await callApi("/students/" + editingId, "PUT", student);
+    resetForm();
+    showMessage(result.message);
+    await loadStudents();
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+};
 
-        run(async () => {});
-    </script>
+$("searchForm").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    showStudents([await callApi("/students/" + Number($("searchId").value))]);
+    showMessage("Student found");
+  } catch (error) {
+    showStudents([]);
+    $("rows").textContent = "";
+    showMessage(error.message, true);
+  }
+};
+
+$("clearButton").onclick = resetForm;
+$("showAllButton").onclick = () => {
+  $("searchForm").reset();
+  showMessage("");
+  loadStudents();
+};
+
+loadStudents();
+</script>
 </body>
-
 </html>
