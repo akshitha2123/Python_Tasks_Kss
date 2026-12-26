@@ -4,9 +4,7 @@ app = Flask(__name__)
 
 @app.route('/')
 def index():
-    """Render the main UI for the Student Management application."""
     return render_template('index.html')
 
 if __name__ == '__main__':
-    # Running presentation layer on port 5001
-    app.run(port=5001, debug=True)
+    app.run(host='127.0.0.1', port=5001, debug=True)
